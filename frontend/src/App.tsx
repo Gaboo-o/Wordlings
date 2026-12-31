@@ -4,6 +4,8 @@ import { discover, type Label } from "./api";
 import { Icon } from "./components/Icon";
 import { Results } from "./components/Results";
 import { Meteors } from "./components/Meteors";
+import { useDescription, noteFor } from "./useDescription";
+import { SearchMethod } from "./components/SearchMethod";
 import { Sketchboard } from "./components/Sketchboard";
 import { refresh } from "./communityApi";
 import { Notebook } from "./components/Notebook";
@@ -13,7 +15,10 @@ export function App() {
   const navigate = useNavigate();
   const home = location.pathname === "/";
   const directId = useMatch("/meaning/:id")?.params.id?.toLowerCase();
-  const query = new URLSearchParams(location.search).get("q") ?? "";
+  const lookup = useDescription();
+  const query = lookup.requested
+    ? (lookup.result?.description ?? "")
+    : (new URLSearchParams(location.search).get("q") ?? "");
   const [draft, setDraft] = useState(query);
   const [labels, setLabels] = useState<Label[]>([]);
   const [failed, setFailed] = useState(false);
@@ -32,8 +37,10 @@ export function App() {
   useEffect(() => {
     setDraft(query);
     window.scrollTo(0, 0);
-    document.title = (query ? query + " · " : "") + "Wordlings";
-  }, [location.key, query]);
+    document.title = lookup.requested
+      ? "Meaning search · Wordlings"
+      : (query ? query + " · " : "") + "Wordlings";
+  }, [location.key, query, lookup.requested]);
   useEffect(() => {
     const controller = new AbortController();
     setFailed(false);
@@ -60,6 +67,7 @@ export function App() {
       if (e.key === "Escape") {
         if (!home) navigate("/");
         else {
+          lookup.select(false);
           setDraft("");
           input.current?.blur();
         }
@@ -67,7 +75,7 @@ export function App() {
     }
     window.addEventListener("keydown", keypress);
     return () => window.removeEventListener("keydown", keypress);
-  }, [navigate, home, menu]);
+  }, [navigate, home, menu, lookup.select]);
 
   function open(id: string) {
     navigate("/meaning/" + id);
@@ -79,6 +87,7 @@ export function App() {
     else navigate("/search");
   }
   function clear() {
+    lookup.select(false);
     setDraft("");
     if (!home) navigate("/");
     input.current?.focus();
@@ -111,53 +120,80 @@ export function App() {
             </button>
           )}
           <button id="wordmark" onClick={clear} aria-label="Wordlings home" disabled={home} />
-          <div className="searchWrap">
-            <form
-              role="search"
-              id="find"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const q = draft.trim();
-                if (!q) {
-                  clear();
-                  return;
-                }
-                input.current?.blur();
-                navigate("/search?" + new URLSearchParams({ q }));
-              }}
-            >
-              <span id="glass">
-                <Icon name="search" size={22} />
-              </span>
-              <input
-                id="q"
-                ref={input}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                maxLength={200}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={
-                  innerWidth < 460 ? "Search phrases…" : "Search a word, phrase or meaning…"
-                }
-                aria-label="Search words, phrases or meanings"
-                enterKeyHint="search"
-              />
-              {draft && (
-                <button type="button" id="clear" aria-label="Clear search" onClick={clear}>
-                  <Icon name="close" />
+          <div className="searchSlot">
+            <div className="searchWrap">
+              <form
+                role="search"
+                id="find"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const q = draft.trim();
+                  if (!q) {
+                    clear();
+                    return;
+                  }
+                  input.current?.blur();
+                  if (lookup.active) {
+                    void lookup.submit(q);
+                    return;
+                  }
+                  navigate("/search?" + new URLSearchParams({ q }));
+                }}
+              >
+                <span id="glass">
+                  <Icon name="search" size={22} />
+                </span>
+                <input
+                  id="q"
+                  ref={input}
+                  value={draft}
+                  readOnly={lookup.busy}
+                  aria-describedby={lookup.active ? "privacy-hint" : undefined}
+                  onChange={(e) => setDraft(e.target.value)}
+                  maxLength={200}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={
+                    lookup.active
+                      ? innerWidth < 460
+                        ? "Describe it…"
+                        : "Describe a moment, like taking forever to say goodbye…"
+                      : innerWidth < 460
+                        ? "Search phrases…"
+                        : "Search a word, phrase or meaning…"
+                  }
+                  aria-label={
+                    lookup.active ? "Describe a meaning" : "Search words, phrases or meanings"
+                  }
+                  enterKeyHint="search"
+                />
+                {draft && (
+                  <button type="button" id="clear" aria-label="Clear search" onClick={clear}>
+                    <Icon name="close" />
+                  </button>
+                )}
+                <button id="go" disabled={lookup.busy} className="flip" aria-label="Search">
+                  <Icon name="arrow" size={32} />
                 </button>
-              )}
-              <button id="go" className="flip" aria-label="Search">
-                <Icon name="arrow" size={32} />
-              </button>
-            </form>
+              </form>
+            </div>
+            <SearchMethod lookup={lookup} focus={() => input.current?.focus()} />
+            {lookup.busy && (
+              <p className="search-status" role="status">
+                Looking for similar meanings…
+              </p>
+            )}
           </div>
         </div>
         {home ? (
           <>
             {labels.length > 0 && (
-              <Meteors labels={labels} paused={paused || menu !== null} open={open} />
+              <Meteors
+                method={lookup.active ? "meaning" : lookup.provider}
+                labels={labels}
+                paused={paused || menu !== null}
+                open={open}
+              />
             )}
             {failed && (
               <div className="retry" role="alert">
@@ -182,16 +218,34 @@ export function App() {
           </>
         ) : (
           <div id="reading">
-            <Results
-              key={location.key}
-              query={query}
-              directId={directId}
-              view={view}
-              changeView={setView}
-              random={surprise}
-              clear={clear}
-              story={setMenu}
-            />
+            {lookup.requested && !lookup.result ? (
+              <div className="blank" role="status">
+                <h2>Describe it again</h2>
+                <p>Descriptions aren’t saved in links. Enter a new search above.</p>
+                <button className="border" onClick={clear}>
+                  New search
+                </button>
+              </div>
+            ) : (
+              <>
+                {lookup.result?.answer.mode === "words" && (
+                  <div className="search-note fallback" role="status">
+                    {noteFor(lookup.result.answer)}
+                  </div>
+                )}
+                <Results
+                  answer={lookup.result?.answer}
+                  key={location.key}
+                  query={query}
+                  directId={directId}
+                  view={view}
+                  changeView={setView}
+                  random={surprise}
+                  clear={clear}
+                  story={setMenu}
+                />
+              </>
+            )}
           </div>
         )}
       </main>

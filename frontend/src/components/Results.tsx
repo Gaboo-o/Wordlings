@@ -10,6 +10,7 @@ import styles from "./Results.module.css";
 
 type Props = {
   query: string;
+  answer?: import("../useDescription").Answer;
   directId?: string;
   view: "map" | "list";
   changeView: (mode: "map" | "list") => void;
@@ -22,6 +23,7 @@ type Collection = {
   selected: Meaning;
   matches: Meaning[];
   extras: Meaning[];
+  neighbors: Meaning[];
   pick: (row: Meaning) => void;
 };
 
@@ -30,15 +32,30 @@ const locations = [
   [26, 21],
   [74, 22],
   [52, 5],
-  [47, 83],
   [16, 61],
   [84, 62],
+  [47, 83],
 ];
 const art = ["saturn", "mint", "red", "star", "rocket", "moon", "star"];
 const tilt = [-3, 4, -4, 3, 2, -3, 3];
 
-function Galaxy({ selected, matches, extras, pick }: Collection) {
-  const rows = mapEntries(selected, matches, extras);
+function Galaxy({ selected, matches, extras, neighbors, pick }: Collection) {
+  const rows = mapEntries(selected, matches, extras, neighbors);
+  const points = rows.map((row, i) => {
+    const score = neighbors.find((n) => n.definition_id === row.definition_id)?.similarity;
+    // For a small set, distribute neighbors around the entire orbit.
+    const slots: Record<number, number[]> = {
+      2: [0, 1],
+      3: [0, 1, 5],
+      4: [0, 1, 2, 6],
+      5: [0, 1, 2, 4, 5],
+      6: [0, 1, 2, 4, 5, 6],
+    };
+    const [x, y] = locations[slots[rows.length]?.[i] ?? i];
+    // Pull the strongest connections in and leave room for paper labels.
+    const radius = score === undefined ? 1 : Math.max(0.86, 1.12 - 0.34 * score);
+    return [50 + (x - 50) * radius, 42 + (y - 42) * radius];
+  });
   return (
     <div className="stage">
       <svg
@@ -59,8 +76,8 @@ function Galaxy({ selected, matches, extras, pick }: Collection) {
             key={r.definition_id}
             x1="300"
             y1="190"
-            x2={locations[i + 1][0] * 6}
-            y2={locations[i + 1][1] * 4.4}
+            x2={points[i + 1][0] * 6}
+            y2={points[i + 1][1] * 4.4}
             opacity=".4"
             strokeDasharray="3 5"
           />
@@ -69,7 +86,7 @@ function Galaxy({ selected, matches, extras, pick }: Collection) {
       {rows.map((row, i) => {
         const name = distinguish(row, [...matches, ...extras]);
         const size = i === 0 ? 98 : 32 + Math.min(40, Math.sqrt(row.usage_count) * 4);
-        const [x, y] = locations[i];
+        const [x, y] = points[i];
         return (
           <button
             key={row.definition_id}
@@ -232,9 +249,19 @@ function Paper({
   );
 }
 
-export function Results({ query, directId, view, changeView, clear, random, story }: Props) {
+export function Results({
+  query,
+  answer,
+  directId,
+  view,
+  changeView,
+  clear,
+  random,
+  story,
+}: Props) {
   const navigate = useNavigate();
   const [matches, setMatches] = useState<Meaning[]>([]);
+  const [neighbors, setNeighbors] = useState<Meaning[]>([]);
   const [extras, setExtras] = useState<Meaning[]>([]);
   const [selected, setSelected] = useState<Meaning>();
   const updateCounts = useCallback<UpdateCounts>((id, { usage_count, helpful_count }) => {
@@ -266,7 +293,9 @@ export function Results({ query, directId, view, changeView, clear, random, stor
       try {
         let rows: Meaning[],
           next: string | null = null;
-        if (directId) {
+        if (answer) {
+          rows = answer.items;
+        } else if (directId) {
           const entry = await api.meaning(directId, signal);
           const siblings = await api.term(entry.term_id, signal);
           rows = siblings;
@@ -282,11 +311,6 @@ export function Results({ query, directId, view, changeView, clear, random, stor
         setExtras([]);
         setCursor(next);
         setPending(false);
-        if (first && (query || directId) && rows.length < 7) {
-          // Only add suggestions after the actual lookup has rendered.
-          const neighbors = await api.related(first.definition_id, signal).catch(() => []);
-          if (!signal.aborted) setExtras(mergeMeanings(rows, neighbors).slice(rows.length, 7));
-        }
       } catch (e) {
         if (!signal.aborted) {
           setCanRetry(!(e instanceof api.ApiError) || e.status >= 500);
@@ -297,7 +321,29 @@ export function Results({ query, directId, view, changeView, clear, random, stor
     }
     void load();
     return () => controller.abort();
-  }, [query, directId, retry]);
+  }, [query, directId, retry, answer]);
+
+  const center = selected?.definition_id;
+  useEffect(() => {
+    if (!center || (!query && !directId)) return;
+    const controller = new AbortController();
+    setNeighbors([]);
+    setExtras((old) => old.filter((r) => r.definition_id === center));
+    api
+      .related(center, controller.signal)
+      .then((near) => {
+        if (controller.signal.aborted) return;
+        setNeighbors(near);
+        setExtras((old) => {
+          const base = mergeMeanings(matches, old);
+          return mergeMeanings(base, near).slice(matches.length, Math.max(7, base.length));
+        });
+      })
+      .catch(() => {
+        /* The selected definition stays readable. */
+      });
+    return () => controller.abort();
+  }, [center, query, directId, matches.length]);
 
   async function more() {
     const signal = request.current?.signal;
@@ -326,7 +372,13 @@ export function Results({ query, directId, view, changeView, clear, random, stor
     return (
       <div className="blank" role="status">
         <h2>{error || "No matches yet"}</h2>
-        {!error && <p>Try a shorter phrase or another spelling.</p>}
+        {!error && (
+          <p>
+            {answer?.mode === "meaning"
+              ? "Try describing what someone does, or switch to Words."
+              : "Try a shorter phrase or another spelling."}
+          </p>
+        )}
         {error && canRetry && (
           <button className="dark" onClick={() => setRetry((n) => n + 1)}>
             Retry
@@ -353,7 +405,7 @@ export function Results({ query, directId, view, changeView, clear, random, stor
     sibling[
       (sibling.findIndex((r) => r.definition_id === selected.definition_id) + 1) % sibling.length
     ];
-  const collection = { selected, matches, extras, pick };
+  const collection = { selected, matches, extras, neighbors, pick };
   const amount = matches.length;
   return (
     <>
@@ -394,7 +446,11 @@ export function Results({ query, directId, view, changeView, clear, random, stor
               </div>
               <Galaxy {...collection} />
               <div className="legend">
-                <span>Size shows usage</span>
+                <span>
+                  {neighbors.some((n) => n.similarity !== undefined)
+                    ? "Closer = related · Size = usage"
+                    : "Size shows usage"}
+                </span>
                 <button onClick={() => changeView("list")}>See list</button>
               </div>
             </>

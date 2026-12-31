@@ -28,6 +28,10 @@ jobs:
           curl -fsS --retry-all-errors --retry 15 --retry-delay 2 http://127.0.0.1:8080/api/health
       - name: Check the live contract and PostgreSQL access rules
         run: docker compose run --rm --no-deps --build tests
+      - name: Index approved demo entries and measure reverse lookup
+        run: |
+          docker compose run --rm --no-deps --build indexer flask --app wordlings index-meanings
+          docker compose exec -T web flask --app wordlings benchmark-search
       - name: Exercise the built site at three widths
         working-directory: frontend
         run: |

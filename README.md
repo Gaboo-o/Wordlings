@@ -2,27 +2,34 @@
 
 Wordlings is a dictionary for the things families say. In one household, **doorway tax** means ten extra minutes spent saying goodbye. In another, it means the cuddle the dog expects every time someone walks in.
 
-**Phase 4** includes the sketchboard dictionary, sign-in, private stories, public submissions, moderator review, usage marks, helpful votes and private bookmarks. The starter phrases, contributors and counts are fictional. New entries and activity persist in local PostgreSQL. No hosted database or API key is required.
+Search by spelling or describe a situation in your own words. Explore the same results in a paper galaxy or a list. Each definition has its own usage count, bookmarks, helpful votes and private stories. Community submissions go through review.
+
+- **Run locally** with Docker, PostgreSQL and a multilingual model on your CPU. No provider account is needed.
+- **Deploy a portfolio demo** with the [Phase 6 walkthrough](docs/deployment.md). A single Render service serves the React app and Flask API. A separate Neon project stores the demo data. Cloudflare Workers AI is optional.
+- **See the measurements** in the [search evaluation](docs/meaning-search.md). On 30 fixed descriptions of fictional entries, local semantic search placed the expected meaning first 27 times and in the top three all 30 times. The hosted model has its own behavior.
 
 ## Run it locally
 
-Both downloads contain the entire project, including earlier phases. In a fresh folder containing your download, choose **one** command.
+Install Docker Engine and Compose v2. Run the commands in the repository root, where `compose.yaml` lives. On a Linux system that requires elevated Docker privileges, prefix Docker commands with `sudo`. Use your normal user for Git.
+
+Run these commands from a checkout of the current source. If you already have a local dictionary, back it up and keep the same Compose project name, credentials and volume.
 
 ```sh
-git apply Wordlings-Phase-4.txt
-# Or, if you downloaded the compressed archive instead
-tar -xzf Wordlings-Phase-4.tar.gz
+docker compose up --build -d
+docker compose ps -a
+docker compose logs --tail=20 indexer
 ```
 
-Enter the resulting `Wordlings` folder. You can test it there before merging into your repository. Upgrading from Phase 2 or 3? Back up important data and reuse the same Compose project name and volume. The migration runs automatically.
+The first build downloads around 130 MiB of model files plus dependencies. The image caches those files for subsequent builds. The migration job upgrades PostgreSQL, seeds the fictional dictionary, provisions the service roles and exits with code 0. The web service and indexer run independently. The indexer checks for newly approved meanings once a minute. Word matching stays available as the index warms up.
 
-Install Docker with Compose v2. From the folder containing `compose.yaml`, run
+### Try it in one minute
 
-```sh
-docker compose up --build
-```
+1. Open [Wordlings](http://127.0.0.1:8080). Choose **Words** and look up **Doorway tax**. Compare the two definitions.
+2. Choose **Meaning**, replace the search text with *We say goodbye and nobody leaves*, and press Enter. The goodbye meaning should appear first.
+3. Try *Meu cachorro exige um abraço quando volto para casa.* The dog meaning should now be near the top. Choose List to compare matches, or choose a cutout to explore related meanings in the galaxy.
+4. Open a definition’s direct link to share it. Meaning searches stay out of the link and disappear after refresh.
 
-Open [Wordlings](http://127.0.0.1:8080) once the web service starts. Compose creates a PostgreSQL volume, runs the migration, inserts the examples and starts Gunicorn. The migration container should exit with code 0. Future starts reuse the volume and skip existing entries.
+See the [search walkthrough](docs/meaning-search.md) for model settings, cost controls, privacy, benchmark results and a guided code tour.
 
 ### Publish a phrase with two accounts
 
@@ -54,7 +61,7 @@ To remove review access, use `set-moderator --remove ReviewerName` in the same c
 - **Share.** Open the [dog meaning](http://127.0.0.1:8080/meaning/add5c57e-6041-5020-9989-d797abbb8ff2) directly or copy its link from the definition card. Links refer to the local host while running locally.
 - **Check visibility.** Before approving any demo entries, search for “Pancake moon” or “doorstep broom”. Both belong to pending entries and should return no matches. The [pending third meaning](http://127.0.0.1:8080/meaning/1fa4772c-a470-553e-b32d-3a41e649cb94) should return HTTP 404.
 
-Press `/` to focus search and Escape to return home. Use Ctrl+C to stop the foreground services. Run `docker compose down` to remove the containers and keep the data. If 8080 is occupied, copy `.env.example` to `.env`, change `WORDLINGS_PORT` and open that port instead. Use `docker compose ps -a` and `docker compose logs db migrate web` for troubleshooting.
+Press `/` to focus search and Escape to return home. Run `docker compose down` to remove the containers and keep the data. If 8080 is occupied, copy `.env.example` to `.env`, change `WORDLINGS_PORT` and open that port instead. Use `docker compose ps -a` and `docker compose logs db migrate web indexer` for troubleshooting.
 
 The included credentials are local development defaults. PostgreSQL has no published host port. The app listens on the host loopback address. Use a private local instance for this demo. Changing the owner password in the environment after the first start does not change it inside an existing database.
 
@@ -62,22 +69,25 @@ The included credentials are local development defaults. PostgreSQL has no publi
 
 Compose starts PostgreSQL 17 in its own container. Its named volume `dictionary` is normally called `wordlings_dictionary`. It stays on the machine running Docker. A normal stop or rebuild preserves the data. **Removing the volume deletes the local database.** Each separate installation has its own accounts and stories.
 
-If you host Wordlings later, deploy Flask and the built frontend together and connect Flask to a shared PostgreSQL database. The host needs the extensions and database grants in the [development notes](docs/development.md). A managed database is optional. Hosted deployments need HTTPS, persistent secrets, backups and a reviewed role setup.
+The [hosted demo](docs/deployment.md) uses separate accounts, credentials and data. Setting it up seeds invented phrases and leaves the local volume untouched.
 
 ## How a lookup works
 
 ```mermaid
-flowchart LR
-    UI[React + TypeScript] -->|GET /api/terms| API[Flask]
-    API -->|Public reader| V[Approved meanings]
-    API -->|Member login| S[Session and writer checks]
-    V --> D[(PostgreSQL)]
-    S --> D
+flowchart TD
+    UI["React and TypeScript"] -->|"Same-origin requests"| API["Flask API"]
+    API -->|"Approved text and vector ranking"| R["Reader login"]
+    API -->|"Session and writer checks"| M["Member login"]
+    API -->|"Opt-in description"| AI["Local model or Workers AI"]
+    I["Indexer login"] -->|"Published wording"| AI
+    R --> D[("PostgreSQL")]
+    M --> D
+    I -->|"Store current vectors"| D
 ```
 
-The homepage requests compact labels for the meteors. Search runs on submit. Both views share the same result set and selection. The galaxy displays up to seven meanings at a time, while the list can page through all matches. Related phrases are separate from the match count.
+The homepage requests compact labels for the meteors. Search runs on submit. Both views share the same result set and selection. The galaxy displays up to seven meanings at a time, while the list pages through word matches or shows up to twelve meaning matches. Related phrases are separate from the match count.
 
-The demo has **15 public spellings, 16 published meanings and 2 pending meanings**. Each definition has its own examples, contributor, review status and counts. A public term can therefore have a new meaning under review without hiding its approved meanings. An unpublished term has no public page.
+The fresh demo has **15 public spellings, 16 published meanings and 2 pending meanings**. Each definition has its own examples, contributor, review status and counts. A public term can therefore have a new meaning under review without hiding its approved meanings. An unpublished term has no public page.
 
 | Path | Contents |
 | --- | --- |
@@ -90,11 +100,7 @@ The demo has **15 public spellings, 16 published meanings and 2 pending meanings
 
 See [Development notes](docs/development.md) for endpoints, database design, testing and local development.
 
-## Bring the project into an existing repository
-
-Work on a branch with a clean working tree. Review the extracted source alongside your existing project. Copy the contents of `Wordlings/` into the intended app root, including the dotfiles and `.github/workflows`. Keep your repository's `.git` directory and any local `.env` file. Compare any existing configuration before merging. The archives contain source and migrations only. They do not include live accounts, database files or dependencies.
-
 ## Scope and next steps
 
 - This version uses username and passphrase sign-in. It has no email recovery. Use fictional stories during development. The app restricts access to each writer, but a database administrator or anyone with a database backup can read the stored text.
-- Phase 5 adds opt-in meaning search through an embeddings API. Current results use PostgreSQL keyword and spelling matches. No story or search is sent to an AI service.
+- The public configuration is for low-volume demonstrations. Review backups, abuse handling, account recovery and privacy obligations before collecting real family histories.

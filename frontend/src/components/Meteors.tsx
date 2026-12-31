@@ -23,8 +23,8 @@ function lanes(width: number, height: number): Flight[] {
     ...(compact ? [] : [{ x: 0.713, direction: 1, name: "star", scale: 0.83, height: 0.785 }]),
   ];
 }
-type Props = { labels: Label[]; paused: boolean; open: (id: string) => void };
-export function Meteors({ labels, paused, open }: Props) {
+type Props = { method: string; labels: Label[]; paused: boolean; open: (id: string) => void };
+export function Meteors({ method, labels, paused, open }: Props) {
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   const [offsets, setOffsets] = useState([0, 1, 2]);
   const [frozen, setFrozen] = useState(false);
@@ -53,7 +53,7 @@ export function Meteors({ labels, paused, open }: Props) {
   useEffect(() => {
     const mast = document.getElementById("mast")!;
     const bounds = mast.getBoundingClientRect();
-    const edge = mast.querySelector(".searchWrap")!.getBoundingClientRect();
+    const edge = mast.querySelector(".searchSlot")!.getBoundingClientRect();
     const title = mast.querySelector("#wordmark")!.getBoundingClientRect();
     const items = Array.from(motion.current!.querySelectorAll("button")).map((button, i) => ({
       button,
@@ -109,7 +109,7 @@ export function Meteors({ labels, paused, open }: Props) {
     }
     frame(0);
     return () => cancelAnimationFrame(handle);
-  }, [w, h, stopped, labels.length]);
+  }, [w, h, stopped, labels.length, method]);
   return (
     <div ref={motion} id="fliers" role="group" aria-label="Flying phrases">
       {paths.map((path, index) => {

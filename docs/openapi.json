@@ -76,6 +76,28 @@
         ],
         "type": "object"
       },
+      "Description": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "enum": [
+              "local",
+              "cloudflare"
+            ],
+            "type": "string"
+          },
+          "q": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "q"
+        ],
+        "type": "object"
+      },
       "Draft": {
         "additionalProperties": false,
         "properties": {
@@ -166,6 +188,34 @@
         ],
         "type": "object"
       },
+      "Matches": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Meaning"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "meaning",
+              "words"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "mode",
+          "reason"
+        ],
+        "type": "object"
+      },
       "Meaning": {
         "additionalProperties": false,
         "properties": {
@@ -193,6 +243,9 @@
           },
           "language_tag": {
             "type": "string"
+          },
+          "similarity": {
+            "type": "number"
           },
           "term_id": {
             "format": "uuid",
@@ -263,6 +316,23 @@
           "submitted",
           "updated_at",
           "used"
+        ],
+        "type": "object"
+      },
+      "Options": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "enum": [
+              "local",
+              "cloudflare",
+              "off"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
         ],
         "type": "object"
       },
@@ -532,7 +602,7 @@
   },
   "info": {
     "title": "Wordlings",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -856,7 +926,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "Suggest approved neighboring phrases by shared vocabulary.",
+        "summary": "Find approved neighbors by cached meaning or shared vocabulary.",
         "tags": [
           "dictionary"
         ]
@@ -1312,6 +1382,65 @@
         ]
       }
     },
+    "/api/search/meaning": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Description"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Matches"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_ENTITY"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "One submission of up to 200 characters. Failed AI lookups fall back to words.",
+        "tags": [
+          "semantic"
+        ]
+      }
+    },
+    "/api/search/options": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Options"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Disclose the encoder before accepting text. No inference on page load.",
+        "tags": [
+          "semantic"
+        ]
+      }
+    },
     "/api/terms": {
       "get": {
         "parameters": [
@@ -1414,6 +1543,10 @@
     }
   },
   "tags": [
+    {
+      "description": "Search by description",
+      "name": "semantic"
+    },
     {
       "description": "Public phrase lookup",
       "name": "dictionary"

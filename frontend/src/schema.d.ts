@@ -366,7 +366,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Suggest approved neighboring phrases by shared vocabulary. */
+        /** Find approved neighbors by cached meaning or shared vocabulary. */
         get: {
             parameters: {
                 query?: never;
@@ -904,6 +904,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search/meaning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One submission of up to 200 characters. Failed AI lookups fall back to words. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Description"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Matches"];
+                    };
+                };
+                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                default: components["responses"]["DEFAULT_ERROR"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Disclose the encoder before accepting text. No inference on page load. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Options"];
+                    };
+                };
+                default: components["responses"]["DEFAULT_ERROR"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/terms": {
         parameters: {
             query?: never;
@@ -1010,6 +1089,11 @@ export interface components {
             password: string;
             username: string;
         };
+        Description: {
+            /** @enum {string} */
+            provider: "local" | "cloudflare";
+            q: string;
+        };
         Draft: {
             story: string;
         };
@@ -1037,6 +1121,12 @@ export interface components {
             definition_id: string;
             display_text: string;
         };
+        Matches: {
+            items: components["schemas"]["Meaning"][];
+            /** @enum {string} */
+            mode: "meaning" | "words";
+            reason: string | null;
+        };
         Meaning: {
             body: string;
             contributor: string;
@@ -1046,6 +1136,7 @@ export interface components {
             examples: string[];
             helpful_count: number;
             language_tag: string;
+            similarity?: number;
             /** Format: uuid */
             term_id: string;
             usage_count: number;
@@ -1062,6 +1153,10 @@ export interface components {
             /** Format: date-time */
             updated_at: string | null;
             used: boolean;
+        };
+        Options: {
+            /** @enum {string} */
+            provider: "local" | "cloudflare" | "off";
         };
         Page: {
             items: components["schemas"]["Meaning"][];
