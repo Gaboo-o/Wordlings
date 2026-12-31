@@ -16,6 +16,8 @@ from marshmallow import RAISE, Schema, fields, validate
 from sqlalchemy import create_engine, text
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .hosting import client_address
+
 auth = Blueprint(
     "auth", __name__, url_prefix="/api/auth", description="Session management"
 )
@@ -55,7 +57,13 @@ def configure(app):
     @app.before_request
     def reject_identity_fields():
         if request.path.startswith(
-            ("/api/auth/", "/api/me/", "/api/moderation/", "/api/definitions")
+            (
+                "/api/auth/",
+                "/api/me/",
+                "/api/moderation/",
+                "/api/definitions",
+                "/api/search/",
+            )
         ) and any(
             name in request.args for name in ("user_id", "writer", "owner_id", "role")
         ):
@@ -64,7 +72,13 @@ def configure(app):
     @app.after_request
     def no_store(response):
         if request.path.startswith(
-            ("/api/auth/", "/api/me/", "/api/moderation/", "/api/definitions")
+            (
+                "/api/auth/",
+                "/api/me/",
+                "/api/moderation/",
+                "/api/definitions",
+                "/api/search/",
+            )
         ):
             response.headers["Cache-Control"] = "private, no-store"
             response.vary.add("Cookie")
@@ -134,11 +148,11 @@ def identity():
     }
 
 
-def throttle():
+def consume_attempt(scope, limit):
     # Share a one-minute attempt budget between workers. Store no raw addresses.
     key = hmac.new(
         current_app.secret_key.encode(),
-        (request.remote_addr or "unknown").encode(),
+        (scope + "/" + client_address()).encode(),
         hashlib.sha256,
     ).hexdigest()
     with engine().begin() as conn:
@@ -158,7 +172,11 @@ def throttle():
         """),
             {"client": key},
         )
-    if attempts > current_app.config["AUTH_ATTEMPTS_PER_MINUTE"]:
+    return attempts <= limit
+
+
+def throttle():
+    if not consume_attempt("auth", current_app.config["AUTH_ATTEMPTS_PER_MINUTE"]):
         abort(429, message="Too many attempts. Try again in a minute.")
 
 

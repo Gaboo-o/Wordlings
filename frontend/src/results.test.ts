@@ -38,3 +38,23 @@ describe("Phrase results", () => {
     expect(distinguish(third, rows)).toBe("Phrase 3");
   });
 });
+
+it("reorders satellites using the center, without changing the list or losing sibling meanings", () => {
+  const a = entry(1),
+    b = entry(2, 1),
+    c = entry(3),
+    d = entry(4);
+  const matches = [a, b, c];
+  expect(
+    mapEntries(
+      a,
+      matches,
+      [d],
+      [
+        { ...c, similarity: 0.8 },
+        { ...d, similarity: 0.6 },
+      ],
+    ),
+  ).toEqual([a, c, d, b]);
+  expect(matches).toEqual([a, b, c]);
+});

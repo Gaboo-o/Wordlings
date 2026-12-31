@@ -11,11 +11,13 @@ The built site and API share an origin. See the [live contract](http://127.0.0.1
 | `/api/terms?q=doorway+tax` | Ranked meanings in `items` and a nullable `next_cursor` |
 | `/api/terms/{term_id}` | Approved meanings for one spelling and language |
 | `/api/definitions/{definition_id}` | One public meaning and its examples |
-| `/api/definitions/{definition_id}/related` | Up to six other terms with shared vocabulary |
+| `/api/definitions/{definition_id}/related` | Up to six other terms ranked by stored embedding similarity, or shared vocabulary when the selected entry lacks a vector |
 
 Leave `q` empty to browse. Its maximum length is 200 characters. Set `limit` between 1 and 50 (default 24). Pass the last response's `next_cursor` as `cursor` with the same query until it is null. A missing or unpublished meaning returns 404. Invalid query parameters return 422. Database failures return 503.
 
 The spelling normalizer applies Unicode NFKC, case folding and space or dash normalization. The query ranks exact spellings, prefixes, substrings, definition and example text, then trigram similarity and English full-text matches. Related results use overlapping English word stems. The demo ranks a small dataset on each request. Benchmark with larger data before scaling or choosing additional indexes.
+
+See [Meaning search](meaning-search.md) for `GET /api/search/options`, `POST /api/search/meaning`, background indexing, model configuration and the benchmark.
 
 ## Sessions and private data
 
@@ -69,12 +71,13 @@ PostgreSQL holds eleven application tables plus Alembic's revision marker. Each 
 | `terms`, `definitions`, `examples` | Spelling per language, independently reviewed meanings and example sentences |
 | `private_stories` | The writer's text and last update time |
 | `usage_marks`, `votes`, `bookmarks` | One independent row per account and meaning for each action. Only aggregate usage and helpfulness totals are public |
-| `definition_embeddings` | Reserved for approved public text in the AI milestone |
+| `definition_embeddings` | A cached vector and input fingerprint per model and public definition |
 
 ### What each connection can do
 
-- The migration job uses the owner connection. It installs `pg_trgm` and `vector`, applies Alembic revisions, inserts fictional records with stable IDs and provisions two service roles. Reruns leave existing definitions alone.
-- Public Flask handlers use `wordlings_reader` and the `public_dictionary` view. This connection has no access to stories, sessions or unpublished text.
+- The migration job uses the owner connection. It installs `pg_trgm` and `vector`, applies Alembic revisions, inserts fictional records with stable IDs and provisions three service roles. Reruns leave existing definitions alone.
+- Public Flask handlers use `wordlings_reader` and the `public_dictionary` and `searchable_embeddings` views. This connection has no access to stories, sessions or unpublished text.
+- Only `wordlings_indexer` receives access to the public content projection and the guarded `store_embedding` function among the three runtime roles. The indexer has no access to users, sessions or stories.
 - Account handlers use `wordlings_member`. It can register users with the default member role, call the single-account login function, manage sessions and read the public view. It cannot grant a role or read the raw definitions table. The views `my_submissions` and `reviewable` restrict unpublished results to the current author or an eligible moderator. The functions `submit_meaning` and `decide_meaning` handle privileged writes and take no private story fields. Row policies limit marks, votes and bookmarks to the acting account.
 - For each private transaction Flask resolves a session, sets `app.viewer_id` with a bound parameter and filters on that same user. PostgreSQL's row-level security policy independently filters private stories. The viewer setting expires at the end of the transaction. A moderator has identical story permissions. A withdrawn meaning loses its public label and body in the private notebook, while the writer keeps the editable note.
 
@@ -82,7 +85,7 @@ The backend is trusted to set the viewer correctly. The browser never receives a
 
 ### Migrations and local inspection
 
-`0001_dictionary` is the original schema. `0002_accounts` adds session storage, request counters, an indexed notebook and restricted authentication functions. `0003_community` activates the existing community tables with new row policies, views and functions. Run `grant-member` after upgrading so the web service can use them. Compose does this automatically. Downgrading the accounts revision drops active sessions. Downgrading to the base revision removes the dictionary tables.
+`0001_dictionary` is the original schema. `0002_accounts` adds session storage, request counters, an indexed notebook and restricted authentication functions. `0003_community` activates the existing community tables with new row policies, views and functions. `0004_meaning` adds per-model vector dimensions, a content freshness check and a guarded indexing function. Downgrading this revision discards derived Phase 5 vectors. Run `grant-reader`, `grant-member` and `grant-indexer` after upgrading. Compose does this automatically. Downgrading the accounts revision drops active sessions. Downgrading to the base revision removes the dictionary tables.
 
 These commands inspect the running local stack without printing story contents.
 
@@ -92,14 +95,16 @@ docker compose exec db psql -U postgres -d wordlings -c 'SELECT count(*) FROM pu
 docker compose exec db psql -U postgres -d wordlings -c 'SELECT count(*) FROM private_stories'
 ```
 
-If moving to hosted PostgreSQL, verify both extensions, review privileges for creating roles and installing functions, then provision the two service roles using the provider's administration tools if needed. Back up the local database separately before moving data. A deployment with a new database starts without your local users or stories.
+If moving to hosted PostgreSQL, verify both extensions, review privileges for creating roles and installing functions, then provision the three service roles using the provider's administration tools if needed. Back up the local database separately before moving data. A deployment with a new database starts without your local users or stories.
 
 ## Test the running stack
 
 Start the web service from the repository root. Run the remaining commands after [health](http://127.0.0.1:8081/api/health) returns OK. Use a dedicated test stack. Python tests send requests through the reader and member connections. A separate owner connection provisions temporary fixtures, assigns a test moderator, simulates withdrawal and cleans up those fixtures. The web service never receives this owner connection. Browser tests create sample accounts. The example uses a separate volume and port so testing leaves your development notebook alone.
 
 ```sh
+# Use the default local provider and a new test volume.
 WORDLINGS_PORT=8081 docker compose -p wordlings-test up -d --build web
+WORDLINGS_PORT=8081 docker compose -p wordlings-test run --rm --no-deps --build indexer flask --app wordlings index-meanings
 WORDLINGS_PORT=8081 docker compose -p wordlings-test run --rm --no-deps --build tests
 ```
 
@@ -122,7 +127,7 @@ The GitHub Actions workflow runs these checks on pushes and pull requests. Pytes
 
 For quick UI changes, keep the stack running and run `npm run dev` from `frontend`. Vite proxies requests under `/api` to the built service on port 8080. Use `API_ORIGIN` to override it. Rebuild the Compose services for backend changes.
 
-For native development use Python 3.12, a dedicated PostgreSQL database with both extensions available, and Node.js 24. Set `OWNER_URL`, `READER_URL` and `MEMBER_DATABASE_URL` using `postgresql+psycopg://` URLs. The reader and member URLs should use `wordlings_reader` and `wordlings_member` with their corresponding `READER_PASSWORD` and `MEMBER_PASSWORD` values. Use URL-safe credentials. From the project root, build the frontend first and then start the API.
+For native development set `INDEXER_URL` and `INDEXER_PASSWORD` for the `wordlings_indexer` role. Use Python 3.12, a dedicated PostgreSQL database with both extensions available, and Node.js 24. Set `OWNER_URL`, `READER_URL` and `MEMBER_DATABASE_URL` using `postgresql+psycopg://` URLs. The reader and member URLs should use `wordlings_reader` and `wordlings_member` with their corresponding `READER_PASSWORD` and `MEMBER_PASSWORD` values. Use URL-safe credentials. From the project root, build the frontend first and then start the API.
 
 ```sh
 (cd frontend && npm ci && npm run build)
@@ -134,9 +139,12 @@ DATABASE_URL="$OWNER_URL" flask --app wordlings db upgrade
 DATABASE_URL="$OWNER_URL" flask --app wordlings seed-demo
 DATABASE_URL="$OWNER_URL" READER_PASSWORD="$READER_PASSWORD" flask --app wordlings grant-reader
 DATABASE_URL="$OWNER_URL" MEMBER_PASSWORD="$MEMBER_PASSWORD" flask --app wordlings grant-member
-TEST_ADMIN_URL="$OWNER_URL" TEST_DATABASE_URL="$READER_URL" TEST_MEMBER_DATABASE_URL="$MEMBER_DATABASE_URL" python -m pytest -q
+DATABASE_URL="$OWNER_URL" INDEXER_PASSWORD="$INDEXER_PASSWORD" flask --app wordlings grant-indexer
+TEST_INDEXER_URL="$INDEXER_URL" TEST_ADMIN_URL="$OWNER_URL" TEST_DATABASE_URL="$READER_URL" TEST_MEMBER_DATABASE_URL="$MEMBER_DATABASE_URL" python -m pytest -q
 COOKIE_SECURE=0 DATABASE_URL="$READER_URL" MEMBER_DATABASE_URL="$MEMBER_DATABASE_URL" flask --app wordlings run --port 8080
 ```
+
+Native mode defaults to words only. For local inference install `requirements-local.txt`, set `MODEL_DIR` to an absolute directory outside the repository, run `python fetch_model.py "$MODEL_DIR"`, then export `AI_PROVIDER=local` and `MODEL_DIR`. Run `DATABASE_URL="$INDEXER_URL" flask --app wordlings index-meanings --watch` in a second terminal with the same settings and restart Flask.
 
 After changing route schemas, regenerate the contract from the repository root with the backend virtual environment active. Exporting the contract only initializes the application.
 

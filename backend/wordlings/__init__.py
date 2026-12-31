@@ -21,6 +21,8 @@ def create_app(config=None):
     app.config.from_mapping(
         SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL"),
         SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
+        HOSTED=os.getenv("WORDLINGS_HOSTED") == "1",
+        INDEXER_DATABASE_URL=os.getenv("INDEXER_DATABASE_URL"),
         MEMBER_DATABASE_URL=os.getenv("MEMBER_DATABASE_URL"),
         SECRET_KEY=os.getenv("SECRET_KEY") or secrets.token_hex(32),
         SESSION_COOKIE_NAME="wordlings",
@@ -33,7 +35,12 @@ def create_app(config=None):
         MAX_CONTENT_LENGTH=32768,
         AUTH_ATTEMPTS_PER_MINUTE=30,
         API_TITLE="Wordlings",
-        API_VERSION="0.4.0",
+        API_VERSION="0.5.0",
+        AI_PROVIDER=os.getenv("AI_PROVIDER", "off"),
+        MODEL_DIR=os.getenv("MODEL_DIR", "/models"),
+        CLOUDFLARE_ACCOUNT_ID=os.getenv("CLOUDFLARE_ACCOUNT_ID", ""),
+        CLOUDFLARE_API_TOKEN=os.getenv("CLOUDFLARE_API_TOKEN", ""),
+        MEANING_PER_MINUTE=12,
         OPENAPI_VERSION="3.0.3",
         OPENAPI_URL_PREFIX="/api",
         OPENAPI_JSON_PATH="openapi.json",
@@ -47,28 +54,46 @@ def create_app(config=None):
         raise RuntimeError(
             "Set DATABASE_URL to a PostgreSQL URL using postgresql+psycopg://"
         )
+    if app.config["HOSTED"]:
+        from .hosting import configure_hosted
+
+        configure_hosted(app)
     db.init_app(app)
     migrate.init_app(app, db)
     api = Api(app)
 
     from .accounts import auth, configure
+    from .benchmark import benchmark_search
     from .commands import (
         export_contract,
+        grant_indexer,
         grant_member,
         grant_reader,
         seed,
         set_moderator,
     )
     from .community import community
+    from .indexing import index_meanings
     from .routes import public
+    from .semantic import semantic
     from .stories import stories
 
     configure(app)
+    api.register_blueprint(semantic)
     api.register_blueprint(public)
     api.register_blueprint(auth)
     api.register_blueprint(stories)
     api.register_blueprint(community)
-    for cmd in (export_contract, seed, grant_reader, grant_member, set_moderator):
+    for cmd in (
+        export_contract,
+        seed,
+        grant_reader,
+        grant_member,
+        set_moderator,
+        grant_indexer,
+        index_meanings,
+        benchmark_search,
+    ):
         app.cli.add_command(cmd)
 
     @app.errorhandler(SQLAlchemyError)
@@ -110,5 +135,16 @@ def create_app(config=None):
     @app.get("/<any(assets,art,fonts):folder>/<path:filename>")
     def assets(folder, filename):
         return send_from_directory(Path(app.config["WEB_DIST"]) / folder, filename)
+
+    @app.get("/livez")
+    def liveness():
+        # Render polls this frequently. Keep Neon free to scale to zero.
+        return jsonify(status="ok")
+
+    if app.config["HOSTED"]:
+        from .hosting import sync_index
+
+        with app.app_context():
+            sync_index()
 
     return app

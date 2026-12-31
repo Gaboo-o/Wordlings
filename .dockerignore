@@ -1,4 +1,5 @@
 .env
+**/render.env
 .env.*
 !.env.example
 .venv/

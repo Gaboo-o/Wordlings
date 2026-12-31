@@ -25,6 +25,27 @@ def export_contract(destination):
         )
 
 
+def _provision_login(cur, name, password):
+    cur.execute(
+        "SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolinherit OR rolreplication FROM pg_roles WHERE rolname = %s",
+        (name,),
+    )
+    existing = cur.fetchone()
+    if existing and current_app.config.get("REUSE_SERVICE_LOGINS"):
+        # Managed Postgres owners cannot ALTER privileged role flags on a retry.
+        # Reapply grants only. The setup tool checks each password with a real login.
+        if existing[0]:
+            raise click.ClickException("Refusing to reuse a privileged role.")
+        return
+    verb = sql.SQL("ALTER") if existing else sql.SQL("CREATE")
+    cur.execute(
+        sql.SQL(
+            "{} ROLE {} LOGIN NOSUPERUSER NOCREATEDB "
+            "NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD {}"
+        ).format(verb, sql.Identifier(name), sql.Literal(password))
+    )
+
+
 @click.command("grant-reader")
 @with_appcontext
 def grant_reader():
@@ -33,16 +54,11 @@ def grant_reader():
     if not password:
         raise click.ClickException("Provide READER_PASSWORD.")
     with db.engine.begin() as conn, conn.connection.driver_connection.cursor() as cur:
-        cur.execute("SELECT 1 FROM pg_roles WHERE rolname = 'wordlings_reader'")
-        verb = sql.SQL("ALTER") if cur.fetchone() else sql.SQL("CREATE")
-        cur.execute(
-            sql.SQL(
-                "{} ROLE wordlings_reader LOGIN NOSUPERUSER NOCREATEDB "
-                "NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD {}"
-            ).format(verb, sql.Literal(password))
-        )
+        _provision_login(cur, "wordlings_reader", password)
         cur.execute("GRANT USAGE ON SCHEMA public TO wordlings_reader")
-        cur.execute("GRANT SELECT ON public_dictionary TO wordlings_reader")
+        cur.execute(
+            "GRANT SELECT ON public_dictionary,searchable_embeddings TO wordlings_reader"
+        )
     click.echo("Granted public_dictionary access to wordlings_reader.")
 
 
@@ -65,14 +81,7 @@ def grant_member():
     if not password:
         raise click.ClickException("Provide MEMBER_PASSWORD.")
     with db.engine.begin() as conn, conn.connection.driver_connection.cursor() as cur:
-        cur.execute("SELECT 1 FROM pg_roles WHERE rolname = 'wordlings_member'")
-        verb = sql.SQL("ALTER") if cur.fetchone() else sql.SQL("CREATE")
-        cur.execute(
-            sql.SQL(
-                "{} ROLE wordlings_member LOGIN NOSUPERUSER NOCREATEDB "
-                "NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD {}"
-            ).format(verb, sql.Literal(password))
-        )
+        _provision_login(cur, "wordlings_member", password)
         cur.execute("""
             GRANT USAGE ON SCHEMA public TO wordlings_member;
             GRANT SELECT ON public_dictionary TO wordlings_member;
@@ -106,3 +115,20 @@ def set_moderator(username, remove):
         if not name:
             raise click.ClickException("Register this username in Wordlings first.")
     click.echo(f"{name} is now a {role}.")
+
+
+@click.command("grant-indexer")
+@with_appcontext
+def grant_indexer():
+    """Provision an indexer that has no permission to read users or private stories."""
+    password = os.getenv("INDEXER_PASSWORD")
+    if not password:
+        raise click.ClickException("Provide INDEXER_PASSWORD.")
+    with db.engine.begin() as conn, conn.connection.driver_connection.cursor() as cur:
+        _provision_login(cur, "wordlings_indexer", password)
+        cur.execute("""
+            GRANT USAGE ON SCHEMA public TO wordlings_indexer;
+            GRANT SELECT ON embedding_inputs,searchable_embeddings TO wordlings_indexer;
+            GRANT EXECUTE ON FUNCTION store_embedding(uuid,text,text,vector) TO wordlings_indexer;
+        """)
+    click.echo("Provisioned wordlings_indexer.")

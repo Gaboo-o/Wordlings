@@ -1,0 +1,29 @@
+# One public demo. Neon is provisioned separately from the developer's machine.
+services:
+  - type: web
+    name: wordlings
+    runtime: docker
+    region: oregon
+    plan: free
+    branch: main
+    autoDeployTrigger: checksPass
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /livez
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: WORDLINGS_HOSTED
+        value: "1"
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: MEMBER_DATABASE_URL
+        sync: false
+      - key: INDEXER_DATABASE_URL
+        sync: false
+      # Without both optional Cloudflare credentials the app stays in Words mode.
+      - key: AI_PROVIDER
+        value: cloudflare

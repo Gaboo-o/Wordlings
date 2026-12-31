@@ -5,6 +5,15 @@ x-reader-url: &reader-url "postgresql+psycopg://wordlings_reader:${READER_PASSWO
 
 x-member-url: &member-url "postgresql+psycopg://wordlings_member:${MEMBER_PASSWORD:-local-member}@db:5432/wordlings"
 
+x-search: &search
+  AI_PROVIDER: "${AI_PROVIDER:-local}"
+  CLOUDFLARE_ACCOUNT_ID: "${CLOUDFLARE_ACCOUNT_ID:-}"
+  CLOUDFLARE_API_TOKEN: "${CLOUDFLARE_API_TOKEN:-}"
+
+x-search-build: &search-build
+  context: .
+  target: "${WORDLINGS_IMAGE:-local}"
+
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -27,6 +36,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: "postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-local-owner}@db:5432/wordlings"
+      INDEXER_PASSWORD: "${INDEXER_PASSWORD:-local-indexer}"
       MEMBER_PASSWORD: "${MEMBER_PASSWORD:-local-member}"
       READER_PASSWORD: "${READER_PASSWORD:-local-reader}"
     command:
@@ -37,15 +47,27 @@ services:
         flask --app wordlings seed-demo
         flask --app wordlings grant-reader
         flask --app wordlings grant-member
+        flask --app wordlings grant-indexer
+
+  indexer:
+    build: *search-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *search
+      DATABASE_URL: "postgresql+psycopg://wordlings_indexer:${INDEXER_PASSWORD:-local-indexer}@db:5432/wordlings"
+    command: ["flask", "--app", "wordlings", "index-meanings", "--watch"]
 
   web:
-    build: .
+    build: *search-build
     depends_on:
       migrate:
         condition: service_completed_successfully
       db:
         condition: service_healthy
     environment:
+      <<: *search
       DATABASE_URL: *reader-url
       MEMBER_DATABASE_URL: *member-url
       SECRET_KEY: "${SECRET_KEY:-}"
@@ -67,6 +89,7 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
+      TEST_INDEXER_URL: "postgresql+psycopg://wordlings_indexer:${INDEXER_PASSWORD:-local-indexer}@db:5432/wordlings"
       TEST_DATABASE_URL: *reader-url
       TEST_MEMBER_DATABASE_URL: *member-url
       TEST_ADMIN_URL: "postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-local-owner}@db:5432/wordlings"

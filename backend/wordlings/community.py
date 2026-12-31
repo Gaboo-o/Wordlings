@@ -210,6 +210,10 @@ class Review(MethodView):
         if status in errors:
             code, message = errors[status]
             abort(code, message=message)
+        if status == "approved":
+            from .hosting import sync_index
+
+            sync_index(definition_id)
         return {"definition_id": definition_id, "status": status}
 
 

@@ -16,6 +16,7 @@ export function AccountForm({ signup, target, busy, signIn, switchMode }: Props)
         {target
           ? "Keep your story with this meaning. Only you can see it in Wordlings."
           : "Keep your family stories in a private notebook."}
+        {signup && " In a public demo, use an alias and fictional stories. There’s no password reset."}
       </p>
       <form className={css.form} key={signup ? "signup" : "login"} onSubmit={signIn}>
         <label>

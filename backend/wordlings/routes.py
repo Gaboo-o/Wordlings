@@ -34,6 +34,7 @@ class Meaning(Label):
     examples = fields.List(fields.String(), required=True)
     usage_count = fields.Integer(required=True)
     helpful_count = fields.Integer(required=True)
+    similarity = fields.Float()
 
 
 class Page(Schema):
@@ -94,7 +95,9 @@ class Related(MethodView):
     @public.response(200, Meaning(many=True))
     @public.alt_response(404)
     def get(self, definition_id):
-        """Suggest approved neighboring phrases by shared vocabulary."""
+        """Find approved neighbors by cached meaning or shared vocabulary."""
         if queries.one(definition_id) is None:
             abort(404, message="Meaning not found.")
-        return queries.related(definition_id)
+        from .semantic import neighbors
+
+        return neighbors(definition_id)
