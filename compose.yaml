@@ -1,0 +1,75 @@
+name: wordlings
+
+# Development only. PostgreSQL is available inside the Compose network.
+x-reader-url: &reader-url "postgresql+psycopg://wordlings_reader:${READER_PASSWORD:-local-reader}@db:5432/wordlings"
+
+x-member-url: &member-url "postgresql+psycopg://wordlings_member:${MEMBER_PASSWORD:-local-member}@db:5432/wordlings"
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: wordlings
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-local-owner}"
+    volumes:
+      - dictionary:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "wordlings"]
+      interval: 3s
+      timeout: 4s
+      retries: 25
+
+  migrate:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-local-owner}@db:5432/wordlings"
+      MEMBER_PASSWORD: "${MEMBER_PASSWORD:-local-member}"
+      READER_PASSWORD: "${READER_PASSWORD:-local-reader}"
+    command:
+      - sh
+      - -ec
+      - |
+        flask --app wordlings db upgrade
+        flask --app wordlings seed-demo
+        flask --app wordlings grant-reader
+        flask --app wordlings grant-member
+
+  web:
+    build: .
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: *reader-url
+      MEMBER_DATABASE_URL: *member-url
+      SECRET_KEY: "${SECRET_KEY:-}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-0}"
+    ports:
+      - "127.0.0.1:${WORDLINGS_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  tests:
+    profiles: [test]
+    build:
+      context: .
+      target: tests
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      TEST_DATABASE_URL: *reader-url
+      TEST_MEMBER_DATABASE_URL: *member-url
+      TEST_ADMIN_URL: "postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-local-owner}@db:5432/wordlings"
+
+volumes:
+  dictionary:

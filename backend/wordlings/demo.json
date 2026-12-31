@@ -1,0 +1,183 @@
+[
+  {
+    "key": 1,
+    "word": "Doorway tax",
+    "meaning": "The extra ten minutes it takes to leave after everyone has already said goodbye.",
+    "example": "If we want to leave by five, we need to start paying the doorway tax at four fifty.",
+    "more_examples": ["Stuck saying goodbye again? That’s the doorway tax."],
+    "author": "Maya",
+    "uses": 38,
+    "helpful": 14,
+    "status": "approved"
+  },
+  {
+    "key": 2,
+    "word": "Porch encore",
+    "meaning": "The last story someone starts telling just as you step outside.",
+    "example": "We nearly made it to the car before Dad started a porch encore.",
+    "author": "Luca",
+    "uses": 23,
+    "helpful": 12,
+    "status": "approved"
+  },
+  {
+    "key": 3,
+    "word": "Car time",
+    "meaning": "The time everyone should be in the car, usually fifteen minutes before the real departure time.",
+    "example": "The movie starts at six. Car time is five.",
+    "author": "Nina",
+    "uses": 49,
+    "helpful": 22,
+    "status": "approved"
+  },
+  {
+    "key": 4,
+    "word": "Coat chat",
+    "meaning": "A conversation that can only begin when everyone has their coat on.",
+    "example": "Shoes on, coats zipped, and now we’re having a coat chat.",
+    "author": "Joey",
+    "uses": 18,
+    "helpful": 8,
+    "status": "approved"
+  },
+  {
+    "key": 5,
+    "word": "Hallway loop",
+    "meaning": "Going back for one forgotten item and finding two more things to do.",
+    "example": "I was out the door, but I got stuck in a hallway loop.",
+    "author": "Sam",
+    "uses": 16,
+    "helpful": 4,
+    "status": "approved"
+  },
+  {
+    "key": 6,
+    "word": "One more minute",
+    "meaning": "A unit of time that lasts until the person saying it is ready.",
+    "example": "You said one more minute three songs ago.",
+    "author": "Theo",
+    "uses": 76,
+    "helpful": 26,
+    "status": "approved"
+  },
+  {
+    "key": 7,
+    "word": "Driveway wave",
+    "meaning": "Standing outside and waving until the last bit of a visitor’s car disappears.",
+    "example": "Nobody goes inside until we finish the driveway wave.",
+    "author": "Lili",
+    "uses": 29,
+    "helpful": 11,
+    "status": "approved"
+  },
+  {
+    "key": 8,
+    "word": "Snackcident",
+    "meaning": "Accidentally eating enough snacks to count as dinner.",
+    "example": "Save my dinner for tomorrow. I had a snackcident.",
+    "author": "Alex",
+    "uses": 45,
+    "helpful": 18,
+    "status": "approved"
+  },
+  {
+    "key": 9,
+    "word": "Fridge gaze",
+    "meaning": "Opening the fridge again to see whether more appetizing food has appeared.",
+    "example": "Caught you doing the fridge gaze for the third time.",
+    "author": "Ali",
+    "uses": 32,
+    "helpful": 6,
+    "status": "approved"
+  },
+  {
+    "key": 10,
+    "word": "The good spoon",
+    "meaning": "The one spoon everyone quietly agrees makes dessert taste better.",
+    "example": "I washed the good spoon just for your pudding.",
+    "author": "Rae",
+    "uses": 52,
+    "helpful": 21,
+    "status": "approved"
+  },
+  {
+    "key": 11,
+    "word": "Crumb patrol",
+    "meaning": "A pet who waits under the dinner table for something to fall.",
+    "example": "The dog is on crumb patrol again.",
+    "author": "Ina",
+    "uses": 31,
+    "helpful": 13,
+    "status": "approved"
+  },
+  {
+    "key": 12,
+    "word": "Couch weather",
+    "meaning": "Weather that calls for cancelling plans and getting under a blanket.",
+    "example": "Rain all weekend? Perfect couch weather.",
+    "author": "Lee",
+    "uses": 63,
+    "helpful": 30,
+    "status": "approved"
+  },
+  {
+    "key": 13,
+    "word": "Bed magnet",
+    "meaning": "The force that pulls you back under the covers after you turn off your alarm.",
+    "example": "I was going to get up early, but the bed magnet won.",
+    "author": "Alex",
+    "uses": 18,
+    "helpful": 8,
+    "status": "approved"
+  },
+  {
+    "key": 14,
+    "word": "Chairdrobe",
+    "meaning": "The chair that holds clothes too clean for the wash but too worn for the closet.",
+    "example": "Your jeans are probably in the chairdrobe.",
+    "author": "Nia",
+    "uses": 88,
+    "helpful": 39,
+    "status": "approved"
+  },
+  {
+    "key": 15,
+    "word": "Doorway tax",
+    "meaning": "A cuddle the dog demands each time you walk through the front door.",
+    "example": "You owe the puppy his doorway tax.",
+    "author": "Milo",
+    "uses": 12,
+    "helpful": 6,
+    "status": "approved"
+  },
+  {
+    "key": 16,
+    "word": "Blanket burrito",
+    "meaning": "Someone wrapped so tightly in a blanket that only their nose is showing.",
+    "example": "Is that a blanket burrito on the sofa?",
+    "author": "June",
+    "uses": 40,
+    "helpful": 13,
+    "status": "approved"
+  },
+  {
+    "key": 17,
+    "word": "Pancake moon",
+    "meaning": "A pancake made from the last little bit of batter.",
+    "example": "Who gets the pancake moon today?",
+    "author": "Sol",
+    "uses": 0,
+    "helpful": 0,
+    "status": "pending"
+  },
+  {
+    "key": 18,
+    "word": "Doorway tax",
+    "meaning": "An extra chore on the way out.",
+    "example": "The doorstep broom is our last exit chore.",
+    "author": "Sol",
+    "uses": 0,
+    "helpful": 0,
+    "status": "pending"
+  }
+]

@@ -1,0 +1,1 @@
+Use flask --app wordlings db upgrade. Add explicit revisions with db revision. Keep the SQL files immutable once applied.

@@ -1,0 +1,162 @@
+.notebook {
+  max-width: calc(100vw - 18px);
+  overscroll-behavior: contain;
+}
+.notebook h2 {
+  outline: none;
+  line-height: 1.15;
+}
+.notebook p {
+  line-height: 1.55;
+}
+.notebook .byline {
+  margin: -2px 0 10px;
+}
+.notebook .link,
+.danger {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 15px;
+  font-weight: 700;
+  min-height: 40px;
+}
+.notebook .link {
+  color: var(--teal);
+}
+.notebook .danger {
+  color: var(--rust);
+}
+.form {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+.form label {
+  display: grid;
+  gap: 5px;
+  font: 700 20px var(--hand);
+}
+.form input,
+.form textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font:
+    400 16px DM,
+    sans-serif;
+  color: var(--ink);
+  border: 1px solid #ac8258;
+  border-radius: 3px 6px 2px 4px;
+  background: var(--grain), #fffae9;
+  padding: 12px;
+}
+.form textarea {
+  resize: vertical;
+  min-height: 120px;
+  max-height: 42vh;
+  background:
+    repeating-linear-gradient(transparent 0 27px, #896e493b 27px 28px) 0 5px,
+    var(--grain),
+    #fffae9;
+  font: 400 19px/28px var(--hand);
+  padding: 7px 12px;
+}
+.form input:focus,
+.form textarea:focus {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+.form small {
+  font:
+    400 13px DM,
+    sans-serif;
+  color: #705035;
+  margin-top: -9px;
+}
+.counter {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.counter span {
+  margin-left: auto;
+}
+.counter strong {
+  color: var(--teal);
+}
+.actions,
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+  gap: 10px;
+}
+.form .actions {
+  margin-top: 5px;
+}
+.footer {
+  padding-top: 7px;
+  margin-top: 16px;
+  border-top: 1px dashed var(--line);
+}
+.confirm {
+  margin-top: 10px;
+}
+.word {
+  display: grid;
+  text-align: left;
+  gap: 3px;
+  width: 100%;
+  padding: 14px 8px;
+  justify-content: stretch;
+  border-bottom: 1px dashed #87572766;
+}
+.word:hover {
+  background: #83501a0e;
+}
+.word strong {
+  font: 400 20px var(--display);
+}
+.word small {
+  font:
+    400 14px/1.4 DM,
+    sans-serif;
+}
+.word span {
+  font: 400 18px var(--hand);
+  color: var(--teal);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.notebook .notice,
+.notebook .error {
+  margin: 14px 0 0;
+  color: var(--teal);
+  font-weight: 700;
+}
+.notebook .error {
+  color: var(--rust);
+}
+@media (max-width: 500px) {
+  .notebook :global(.pad) {
+    padding: 19px;
+  }
+  .notebook h2 {
+    font-size: 28px;
+  }
+  .form textarea {
+    font-size: 17px;
+  }
+  .actions,
+  .footer {
+    gap: 8px;
+  }
+  .notebook .link,
+  .danger {
+    font-size: 14px;
+  }
+}
