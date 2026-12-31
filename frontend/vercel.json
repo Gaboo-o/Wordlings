@@ -1,8 +1,0 @@
-{
-  "rewrites": [
-    {
-      "source": "/api/(.*)",
-      "destination": "https://wordlings.onrender.com/api/$1"
-    }
-  ]
-}

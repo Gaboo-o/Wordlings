@@ -1,0 +1,41 @@
+name: Dictionary checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  lookup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check schema types, compile and run unit tests
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run generate
+          git diff --exit-code -- src/schema.d.ts
+          npm run build
+          npm test
+      - name: Boot a fresh database, migrate, seed and start the app
+        run: |
+          docker compose --profile test config --quiet
+          docker compose up --build -d web
+          curl -fsS --retry-all-errors --retry 15 --retry-delay 2 http://127.0.0.1:8080/api/health
+      - name: Check the live contract and PostgreSQL access rules
+        run: docker compose run --rm --no-deps --build tests
+      - name: Exercise the built site at three widths
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Inspect failed service startup
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Remove the temporary CI stack
+        if: always()
+        run: docker compose down --volumes
