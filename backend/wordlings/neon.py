@@ -10,6 +10,7 @@ from pathlib import Path
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.pool import NullPool
 
 from . import create_app
@@ -23,6 +24,81 @@ ROLES = {
 
 class SetupError(Exception):
     pass
+
+
+def connection_hint(exc):
+    """Return only fixed messages. Driver errors can include secret connection data."""
+    reason = str(exc.orig).lower()
+    hints = (
+        (
+            (
+                "could not translate",
+                "name resolution",
+                "getaddrinfo",
+                "name or service not known",
+            ),
+            "DNS failed. Check the direct Neon hostname and Docker DNS.",
+        ),
+        (
+            (
+                "certificate verify failed",
+                "root certificate",
+                "certificate validation",
+                "does not match host",
+                "trusted root",
+            ),
+            "TLS certificate verification failed. Check the container CA bundle, system clock and network proxy. Keep verify-full enabled.",
+        ),
+        (
+            (
+                "password authentication failed",
+                "authentication failed",
+                "no password supplied",
+                "role does not exist",
+            ),
+            "Authentication failed. For the owner, copy a fresh direct URI from Neon Connect. For service logins, keep the original render.env.",
+        ),
+        (
+            ("channel binding", "channel_binding"),
+            "Channel binding failed. Check the direct Neon endpoint and any TLS proxy.",
+        ),
+        (
+            ("not allowed to connect", "ip address is not allowed", "ip allow"),
+            "Access denied. Check the Neon project's network restrictions.",
+        ),
+        (
+            (
+                "endpoint is disabled",
+                "endpoint not found",
+                "compute time quota",
+                "quota exceeded",
+            ),
+            "Check the selected project's endpoint status and usage in Neon.",
+        ),
+        (
+            (
+                "timeout",
+                "timed out",
+                "connection refused",
+                "network is unreachable",
+                "no route to host",
+            ),
+            "Connection unreachable. Check Neon status and outbound TCP 5432 from Docker, then retry.",
+        ),
+    )
+    for patterns, hint in hints:
+        if any(pattern in reason for pattern in patterns):
+            return hint
+    return "Unclassified database connection error. Check the Neon project status and try the read-only check."
+
+
+def check_connection(owner):
+    """Exercise the same TLS and authentication options without changing the database."""
+    engine = create_engine(owner, poolclass=NullPool, hide_parameters=True)
+    with engine.connect() as conn:
+        if conn.scalar(text("SELECT 1")) != 1:
+            raise SetupError("Unexpected database response.")
+    print("OK Neon owner connection. No database changes made.")
 
 
 def neon_owner(raw):
@@ -174,7 +250,7 @@ def provision(owner, path, moderator=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "action", choices=["setup", "moderator"], default="setup", nargs="?"
+        "action", choices=["setup", "check", "moderator"], default="setup", nargs="?"
     )
     parser.add_argument("username", nargs="?")
     args = parser.parse_args()
@@ -189,9 +265,14 @@ def main():
         print(f"Target: {owner.host} / {owner.database}")
         if input("Type yes to proceed: ").strip() != "yes":
             raise SetupError("Cancelled without changes.")
+        if args.action == "check":
+            check_connection(owner)
+            return
         provision(owner, Path("/settings/render.env"), args.username)
     except SetupError as exc:
         sys.exit(str(exc))
+    except OperationalError as exc:
+        sys.exit("Neon connection failed. " + connection_hint(exc))
     except Exception as exc:
         # Database exceptions can include the URI or SQL parameters.
         sys.exit(

@@ -13,9 +13,12 @@ RUN python /fetch_model.py /models
 
 FROM python:3.12-slim-bookworm AS base
 WORKDIR /app/backend
+# Psycopg's bundled OpenSSL can look outside Debian's CA directory.
+# Both the setup container and Render use sslrootcert=system.
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt PGCONNECT_TIMEOUT=15
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 WEB_DIST=/app/frontend/dist
 COPY backend/requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN test -s "$SSL_CERT_FILE" && pip install --no-cache-dir -r requirements.txt
 
 FROM base AS local-libs
 COPY backend/requirements-local.txt ./

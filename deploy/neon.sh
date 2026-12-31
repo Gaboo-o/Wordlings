@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: bash deploy/neon.sh [moderator YOUR_USERNAME]
+# Usage: bash deploy/neon.sh [check | moderator YOUR_USERNAME]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if (( EUID == 0 )); then
